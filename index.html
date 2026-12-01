@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAZEBOT search lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&family=Fira+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a workbench, plain and direct, like Phil explaining it to a class
+IDEA: a robot test pen on a desk; the maze is the stage, the robot does the explaining
+PICTURE: a 3D maze with the MAZEBOT model driving it live, tiles lighting up as it searches
+COLOUR and TYPE: night navy ground, slate walls, chassis blue, amber explored, teal path; Fira Sans
+LAYOUT: title, big 3D stage, two big BFS / DFS buttons, then live frontier, stats and comparison
+*/
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111a2e;--line:#1f2a44;--ink:#e2e8f0;--mute:#8a9bb8;--blue:#1e88c7;--amber:#f59e0b;--teal:#2dd4bf;--front:#3b82f6;--red:#ef4444}
+:root[data-theme=light]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Fira Sans",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(18px,3vw,36px) max(4vw,14px) 48px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 18px;max-width:68ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+.stage{position:relative;height:min(68vh,640px);min-height:340px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#16233f,#0b1220 70%);border:1px solid var(--line)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+.say{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px;min-height:48px}
+.say b{color:var(--teal);font-weight:600}
+.tag{position:absolute;top:12px;left:12px;font:500 13px "Fira Mono",monospace;background:rgba(11,18,32,.8);padding:5px 10px;border-radius:8px;border:1px solid var(--line)}
+.side{display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:600}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:600 17px "Fira Sans",sans-serif;min-height:52px;border-radius:10px;border:1px solid #2b3a5c;background:#17223a;color:var(--ink);cursor:pointer;transition:background .15s,transform .1s}
+button:hover{background:#1d2b48}button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+button.on{background:var(--blue);border-color:var(--blue)}
+#bfs small,#dfs small{display:block;font:400 12.5px "Fira Sans";color:#bcd0ea}
+.row2{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:10px;align-items:center}
+#reset{min-height:44px;font-size:15px;padding:0 16px}
+label{font-size:14px;color:var(--mute);display:grid;gap:2px}
+input[type=range]{width:100%;accent-color:var(--teal);height:28px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.stat{background:#0d1528;border-radius:10px;padding:8px 10px}
+.stat span{display:block;font-size:12.5px;color:var(--mute)}
+.stat b{font:600 22px "Fira Sans";font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:34px;align-content:flex-start}
+.chip{font:500 13px "Fira Mono",monospace;padding:4px 8px;border-radius:7px;background:#172554;border:1px solid #1e3a8a;color:#bfdbfe}
+.chip.next{background:var(--front);border-color:var(--front);color:#fff}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13.5px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.learn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:22px}
+.learn h3{margin:0 0 6px;font-size:19px}
+.learn p{margin:0;color:#c3cfe2;max-width:62ch}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr);gap:12px}.side{display:contents}.ctrl{order:-1}.stage{height:min(54vh,460px)}}
+@media(max-width:600px){.stage{height:min(50vh,380px);min-height:300px}.sub{font-size:15px;margin-bottom:12px}.card{padding:12px}button{font-size:16px}.legend{gap:8px;font-size:12.5px}.learn{grid-template-columns:minmax(0,1fr)}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.say{font-size:14px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Watch a robot search a maze</h1>
+  <p class="sub">Pick BFS or DFS. The robot drives to every cell the search explores, so you can see what each algorithm costs on a real robot, not just on paper.</p>
+  <div class="grid">
+    <div>
+      <div class="stage" id="stage">
+        <div class="load" id="load">Loading 3D...</div>
+        <div class="tag" id="tag">ready</div>
+      </div>
+      <div class="say" id="say">Press <b>BFS</b> or <b>DFS</b> to start. Drag to rotate the view, scroll or pinch to zoom.</div>
+      <div class="legend" style="margin-top:10px">
+        <span><i style="background:#f59e0b"></i>start A</span>
+        <span><i style="background:#ef4444"></i>goal B</span>
+        <span><i style="background:#3b82f6"></i>in the frontier</span>
+        <span><i style="background:#8a5a12"></i>explored</span>
+        <span><i style="background:#2dd4bf"></i>final path</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="card ctrl">
+        <div class="btns">
+          <button id="bfs">BFS<small>queue, ripples outward</small></button>
+          <button id="dfs">DFS<small>stack, dives deep</small></button>
+        </div>
+        <div class="row2">
+          <button id="reset">Reset</button>
+          <label>Speed<input id="speed" type="range" min="1" max="10" value="5"></label>
+        </div>
+      </div>
+      <div class="card">
+        <div class="stats">
+          <div class="stat"><span>explored</span><b id="sExp">0</b></div>
+          <div class="stat"><span>frontier</span><b id="sFr">0</b></div>
+          <div class="stat"><span>driven</span><b id="sDr">0</b></div>
+          <div class="stat"><span>path</span><b id="sPa">-</b></div>
+        </div>
+        <p class="hint">Driven counts every cell the robot actually rolled through, including backing up.</p>
+      </div>
+      <div class="card">
+        <h2 id="fTitle">Frontier</h2>
+        <div class="chips" id="chips"></div>
+        <p class="hint" id="fHint">Cells the search knows about but has not visited yet. Highlighted chip leaves next.</p>
+      </div>
+      <div class="card">
+        <h2>Results so far</h2>
+        <table>
+          <thead><tr><th></th><th>explored</th><th>driven</th><th>path</th></tr></thead>
+          <tbody><tr><td>BFS</td><td id="rb1">-</td><td id="rb2">-</td><td id="rb3">-</td></tr>
+          <tr><td>DFS</td><td id="rd1">-</td><td id="rd2">-</td><td id="rd3">-</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="learn">
+    <div><h3>BFS uses a queue</h3><p>First in, first out. It visits every cell 1 step from A, then every cell 2 steps away, and so on. The first time it touches B is always by a shortest path. The cost: its next cell is often far from the last one, so a real robot spends a lot of time driving back and forth.</p></div>
+    <div><h3>DFS uses a stack</h3><p>Last in, first out. It commits to one corridor until it hits a dead end, then backs up to the last junction. It only ever moves one cell forward or back, which suits a real robot. The cost: the path it finds is not guaranteed to be the shortest.</p></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const MAZE = [
+  "###########",
+  "#A#.......#",
+  "#.#.#.###.#",
+  "#...#.#...#",
+  "###.#.#####",
+  "#.#.#.#...#",
+  "#.#.#.#.#.#",
+  "#.......#.#",
+  "#.#.#.###.#",
+  "#........B#",
+  "###########"];
+const R = MAZE.length, C = MAZE[0].length;
+const DIRS = [[-1,0],[0,1],[1,0],[0,-1]]; // up, right, down, left
+let START, GOAL;
+MAZE.forEach((row,r)=>[...row].forEach((ch,c)=>{ if(ch==="A")START=[r,c]; if(ch==="B")GOAL=[r,c]; }));
+const key = p => p[0]+","+p[1];
+const open = (r,c) => r>=0 && c>=0 && r<R && c<C && MAZE[r][c] !== "#";
+const $ = id => document.getElementById(id);
+
+const stage = $("stage");
+if (!window.THREE) { $("load").textContent = "3D library did not load. Check your connection and refresh."; }
+else {
+$("load").remove();
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+camera.position.set(0, 13, 7.2);
+let controls = null;
+if (THREE.OrbitControls) {
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0, 0.4); controls.enableDamping = true;
+  controls.maxPolarAngle = 1.35; controls.enablePan = false; controls.minDistance = 5; controls.maxDistance = 24;
+}
+camera.lookAt(0, 0, 0.4);
+
+scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x0b1220, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(-6, 12, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-8, right:8, top:8, bottom:-8});
+scene.add(sun);
+
+const pos = (r,c) => new THREE.Vector3(c - C/2 + 0.5, 0, r - R/2 + 0.5);
+
+// floor + walls
+const base = new THREE.Mesh(new THREE.BoxGeometry(C+0.6, 0.2, R+0.6), new THREE.MeshStandardMaterial({color:0x0e1729}));
+base.position.y = -0.12; base.receiveShadow = true; scene.add(base);
+const wallGeo = new THREE.BoxGeometry(1, 0.42, 1);
+const wallMat = new THREE.MeshStandardMaterial({color:0x2c3a52, roughness:0.85});
+const wallTop = new THREE.MeshStandardMaterial({color:0x52627d, roughness:0.75});
+const tileGeo = new THREE.BoxGeometry(0.94, 0.04, 0.94);
+const tiles = {};
+const COL = {base:0x1e293b, front:0x3b82f6, done:0x8a5a12, path:0x14b8a6, start:0xf59e0b, goal:0xef4444};
+for (let r=0;r<R;r++) for (let c=0;c<C;c++) {
+  const p = pos(r,c);
+  if (MAZE[r][c] === "#") {
+    const w = new THREE.Mesh(wallGeo, [wallMat,wallMat,wallTop,wallMat,wallMat,wallMat]);
+    w.position.set(p.x, 0.21, p.z); w.castShadow = true; w.receiveShadow = true; scene.add(w);
+  } else {
+    const t = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({color:COL.base, roughness:0.6}));
+    t.position.set(p.x, 0.02, p.z); t.receiveShadow = true; scene.add(t);
+    tiles[key([r,c])] = t;
+  }
+}
+function paint(p, col){ const t = tiles[key(p)]; if(!t) return;
+  if (key(p)===key(START)) col = COL.start; else if (key(p)===key(GOAL) && col!==COL.path) col = COL.goal;
+  t.material.color.setHex(col); t.material.emissive.setHex(col===COL.path||col===COL.front ? col : 0x000000);
+  t.material.emissiveIntensity = col===COL.path ? 0.08 : 0.1; }
+function resetTiles(){ for (const k in tiles){ tiles[k].material.color.setHex(COL.base); tiles[k].material.emissive.setHex(0); } paint(START,0); paint(GOAL,0); }
+resetTiles();
+
+// robot model: blue chassis, yellow TT motors, black wheels, sonar head on a servo
+const robot = new THREE.Group();
+const M = (c,o={}) => new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:0.5}, o));
+const part = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x,y,z); o.castShadow = true; robot.add(o); return o; };
+part(new THREE.BoxGeometry(0.56, 0.035, 0.38), M(0x1e88c7,{metalness:0.4}), 0, 0.12, 0);
+part(new THREE.BoxGeometry(0.56, 0.1, 0.02), M(0x1677ad,{metalness:0.4}), 0, 0.17, 0.19);
+part(new THREE.BoxGeometry(0.56, 0.1, 0.02), M(0x1677ad,{metalness:0.4}), 0, 0.17, -0.19);
+part(new THREE.BoxGeometry(0.18, 0.06, 0.07), M(0xfacc15), -0.12, 0.07, 0.11);
+part(new THREE.BoxGeometry(0.18, 0.06, 0.07), M(0xfacc15), -0.12, 0.07, -0.11);
+part(new THREE.SphereGeometry(0.04, 16, 12), M(0xd1d5db,{metalness:0.9,roughness:0.2}), 0.21, 0.04, 0);
+part(new THREE.BoxGeometry(0.3, 0.07, 0.2), M(0xe5e7eb), -0.02, 0.18, 0);
+part(new THREE.BoxGeometry(0.5, 0.015, 0.34), M(0x1f2937), 0, 0.235, 0);
+part(new THREE.BoxGeometry(0.16, 0.02, 0.1), M(0x111827), -0.12, 0.25, 0.07);
+part(new THREE.BoxGeometry(0.1, 0.05, 0.1), M(0xb91c1c), -0.12, 0.265, -0.08);
+part(new THREE.BoxGeometry(0.06, 0.07, 0.05), M(0x2563eb), 0.2, 0.28, 0);
+const head = new THREE.Group(); head.position.set(0.22, 0.34, 0); robot.add(head);
+const hb = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.08, 0.18), M(0x1e3a8a)); head.add(hb);
+for (const z of [-0.05, 0.05]) { const e = new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.04,20), M(0xcbd5e1,{metalness:0.8,roughness:0.3})); e.rotation.z = Math.PI/2; e.position.set(0.03,0,z); head.add(e); }
+const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.9, 24, 1, true), new THREE.MeshBasicMaterial({color:0x38bdf8, transparent:true, opacity:0.12, side:THREE.DoubleSide, depthWrite:false}));
+cone.rotation.z = Math.PI/2; cone.position.set(0.5, 0, 0); head.add(cone);
+const wheels = [];
+for (const z of [0.23, -0.23]) {
+  const piv = new THREE.Group(); piv.position.set(-0.12, 0.1, z); robot.add(piv);
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 28), M(0x111827,{roughness:0.9})); w.rotation.x = Math.PI/2; w.castShadow = true; piv.add(w);
+  const hub = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.065, 0.03), M(0xe5e7eb)); hub.rotation.x = Math.PI/2; piv.add(hub);
+  wheels.push(piv);
+}
+robot.scale.setScalar(1.35); scene.add(robot);
+
+// trail of driven route
+const trailMat = new THREE.LineBasicMaterial({color:0x2dd4bf, transparent:true, opacity:0.0});
+let trailPts = [], trail = null;
+function trailAdd(v){ trailPts.push(new THREE.Vector3(v.x, 0.06, v.z)); if (trail) scene.remove(trail);
+  trail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(trailPts), trailMat); scene.add(trail); }
+
+let cur = START.slice(), yaw = 0;
+function place(){ const p = pos(cur[0],cur[1]); robot.position.set(p.x, 0, p.z); robot.rotation.y = yaw; }
+yaw = -Math.PI/2; place(); // facing down the maze
+
+function resize(){ const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w/h;
+  const far = Math.max(1, 1.3/camera.aspect); camera.position.setLength(new THREE.Vector3(0,13,7.2).length()*far); camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+
+let t0 = performance.now();
+renderer.setAnimationLoop(now => { const t = (now - t0)/1000;
+  cone.material.opacity = 0.08 + 0.06*Math.abs(Math.sin(t*3));
+  head.rotation.y = Math.sin(t*1.6)*0.35;
+  if (controls) controls.update(); renderer.render(scene, camera); });
+
+// ----- animation helpers with abort on reset
+let run = 0;
+const speed = () => 620 - +$("speed").value*58;
+function tween(ms, id, fn){ return new Promise((res, rej) => { const s = performance.now();
+  (function f(now){ if (id !== run) return rej("abort"); const k = Math.min(1, (now - s)/ms); fn(k); k < 1 ? requestAnimationFrame(f) : res(); })(s); }); }
+let driven = 0;
+async function stepTo(p, id, fast){
+  const a = pos(cur[0],cur[1]), b = pos(p[0],p[1]);
+  const want = Math.atan2(-(b.z - a.z), b.x - a.x);
+  let d = want - yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  const ms = speed()*(fast?0.45:1);
+  if (Math.abs(d) > 0.01) { const y0 = yaw; await tween(ms*0.5*Math.abs(d)/(Math.PI/2), id, k => { yaw = y0 + d*k; robot.rotation.y = yaw; }); }
+  yaw = want;
+  await tween(ms, id, k => { const e = k<.5 ? 2*k*k : 1-(-2*k+2)**2/2; robot.position.lerpVectors(a, b, e); robot.position.y = Math.abs(Math.sin(k*Math.PI))*0.012; wheels.forEach(w => w.rotation.z -= 0.22); });
+  cur = p.slice(); if (!fast) { driven++; $("sDr").textContent = driven; } trailAdd(b);
+}
+// route between two explored cells through the search tree
+function route(a, b, parent){
+  const up = []; for (let n = a; n; n = parent[key(n)]) up.push(n);
+  const upSet = new Map(up.map((n,i) => [key(n), i]));
+  const down = []; let n = b;
+  while (!upSet.has(key(n))) { down.push(n); n = parent[key(n)]; }
+  return up.slice(1, upSet.get(key(n)) + 1).concat(down.reverse());
+}
+
+function setChips(fr, kind){
+  const list = kind === "bfs" ? fr : fr.slice().reverse();
+  $("chips").innerHTML = list.map((p,i) => `<span class="chip${i===0?" next":""}">${p[0]},${p[1]}</span>`).join("") || `<span class="hint" style="margin:0">empty</span>`;
+}
+function say(html){ $("say").innerHTML = html; }
+
+function resetAll(){
+  run++; resetTiles(); cur = START.slice(); yaw = -Math.PI/2; place(); driven = 0;
+  trailPts = []; if (trail) scene.remove(trail); trail = null; trailMat.opacity = 0;
+  ["sExp","sFr","sDr"].forEach(i => $(i).textContent = 0); $("sPa").textContent = "-";
+  $("chips").innerHTML = ""; $("tag").textContent = "ready"; $("fTitle").textContent = "Frontier";
+  $("bfs").classList.remove("on"); $("dfs").classList.remove("on");
+  say("Press <b>BFS</b> or <b>DFS</b> to start. Drag to rotate the view, scroll or pinch to zoom.");
+}
+
+async function start(kind){
+  resetAll(); const id = run; $(kind).classList.add("on");
+  const isB = kind === "bfs";
+  $("tag").textContent = isB ? "BFS  /  queue" : "DFS  /  stack";
+  $("fTitle").textContent = isB ? "Frontier as a queue (front first)" : "Frontier as a stack (top first)";
+  trailMat.opacity = 0.0;
+  const frontier = [START], parent = {[key(START)]: null}, explored = new Set();
+  paint(START, COL.front); setChips(frontier, kind); $("sFr").textContent = 1;
+  try {
+    while (frontier.length) {
+      const node = isB ? frontier.shift() : frontier.pop();
+      const path = route(cur, node, parent);
+      const far = path.length;
+      say(`Took <b>${node[0]},${node[1]}</b> from the ${isB ? "front of the queue" : "top of the stack"}. ` +
+          (far === 0 ? "Already here." : far === 1 ? "It is next door." : `It is <b>${far} cells</b> away, driving there.`));
+      for (const p of path) await stepTo(p, id);
+      explored.add(key(node)); paint(node, COL.done);
+      $("sExp").textContent = explored.size;
+      if (key(node) === key(GOAL)) break;
+      const order = isB ? DIRS : DIRS.slice().reverse(); // so the stack pops in up, right, down, left order
+      let added = 0;
+      for (const [dr,dc] of order) {
+        const m = [node[0]+dr, node[1]+dc];
+        if (!open(m[0],m[1]) || key(m) in parent) continue;
+        parent[key(m)] = node; frontier.push(m); paint(m, COL.front); added++;
+      }
+      setChips(frontier, kind); $("sFr").textContent = frontier.length;
+      await tween(speed()*0.5, id, () => {});
+    }
+    setChips(frontier, kind); $("sFr").textContent = frontier.length;
+    // trace the final path
+    const fin = []; for (let n = GOAL; n; n = parent[key(n)]) fin.unshift(n);
+    fin.forEach(p => paint(p, COL.path)); paint(START, COL.start);
+    $("sPa").textContent = fin.length - 1;
+    const exp = explored.size, drv = driven;
+    $(isB ? "rb1" : "rd1").textContent = exp; $(isB ? "rb2" : "rd2").textContent = drv; $(isB ? "rb3" : "rd3").textContent = fin.length - 1;
+    say(`Found B. Explored <b>${exp}</b> cells, drove <b>${drv}</b>. Path is <b>${fin.length-1}</b> steps. Heading back to A for the speed run.`);
+    $("tag").textContent = "returning";
+    for (const p of fin.slice(0,-1).reverse()) await stepTo(p, id, true);
+    trailPts = [pos(START[0],START[1])]; trailMat.opacity = 0.9;
+    $("tag").textContent = "speed run";
+    say(`Speed run: driving the ${fin.length-1}-step path straight from A to B using the stored map.`);
+    for (const p of fin.slice(1)) await stepTo(p, id, true);
+    $("tag").textContent = "done";
+    const other = isB ? "DFS" : "BFS";
+    say(isB ? `Done. BFS guarantees the shortest path, but look at <b>driven</b>: the robot crossed the maze over and over. Try <b>${other}</b> next.`
+            : `Done. DFS drove far less, but its path is longer than BFS finds. Try <b>${other}</b> to compare.`);
+    $(kind).classList.remove("on");
+  } catch (e) { if (e !== "abort") throw e; }
+}
+$("bfs").addEventListener("click", () => start("bfs"));
+$("dfs").addEventListener("click", () => start("dfs"));
+$("reset").addEventListener("click", resetAll);
+}
+}
+</script>
+</body>
